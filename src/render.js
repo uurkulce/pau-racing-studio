@@ -269,13 +269,27 @@ function photoPlaceholder(ctx, rect, u, clip) {
 }
 
 // Damalı bayrak: kapakta (başlangıç) solda, kapanışta (bitiş) sağda
+// Bayraklar slaytın rolünü gösterir: başlangıç bayrağı yalnızca kaydırmalı gönderinin ilk slaytında,
+// bitiş bayrağı yalnızca kapanış slaytında. Tek görsellik paylaşımda bayrak olmaz.
+let startFlag = false; // renderFormat ayarlar
+
+/** Kaydırmalı gönderide ilerleme çubuğu; son slaytta çizilmez (dolu çubuk kapanış şeridi gibi durur) */
+function progressBar(ctx, W, H, u, slide) {
+  if (slide.index >= slide.total - 1) return;
+  const h = 10 * u, done = W * ((slide.index + 1) / slide.total);
+  ctx.fillStyle = C.cyan;
+  ctx.fillRect(0, H - h, done, h);
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.fillRect(done, H - h, W - done, h);
+}
+
 function bottomStrip(ctx, W, H, u, side = "left") {
   const h = 14 * u;
   if (side === "right") { // camgöbeği şerit yalnızca kapanışta
     ctx.fillStyle = C.cyan;
     ctx.fillRect(0, H - h, W, h);
   }
-  drawChecker(ctx, side === "left" ? 0 : W - 168 * u, H - h * 3, 168 * u, h * 3, h);
+  if (side === "right" || startFlag) drawChecker(ctx, side === "left" ? 0 : W - 168 * u, H - h * 3, 168 * u, h * 3, h);
 }
 
 function sponsorAsset(data, assets) {
@@ -516,7 +530,7 @@ function drawLandscape(ctx, W, H, d, assets, crop, info, kind) {
   const fy = H - pad - 14 * u;
   const foot = [kind === "event" ? d.date : null, kind === "event" ? d.location : null, d.handle].filter(Boolean).join("  ·  ");
   if (foot) smallText(ctx, foot, pad, fy, u, C.silver, "left", 26);
-  drawChecker(ctx, 0, H - 36 * u, 168 * u, 36 * u, 12 * u);
+  if (startFlag) drawChecker(ctx, 0, H - 36 * u, 168 * u, 36 * u, 12 * u);
 }
 
 // ---------- Duyuru: açık zemin, eğik camgöbeği bant, bilgi kutuları ----------
@@ -774,10 +788,8 @@ function drawMember(ctx, W, H, d, assets, crop, info, safe, slide) {
     namePlate(ctx, name, bar, y, W - bar - 34 * u, plateH, u);
   }
 
-  if (slide.kind === "inner") { // kaydırmalı gönderide ilerleme çubuğu
-    ctx.fillStyle = C.cyan;
-    ctx.fillRect(0, H - 10 * u, W * ((slide.index + 1) / slide.total), 10 * u);
-  } else drawChecker(ctx, 0, H - 42 * u, 168 * u, 42 * u, 14 * u);
+  if (slide.kind === "inner") progressBar(ctx, W, H, u, slide);
+  else if (startFlag) drawChecker(ctx, 0, H - 42 * u, 168 * u, 42 * u, 14 * u);
 }
 
 // ---------- Yaka kartı (8×11 cm, 300 dpi: 945×1299 px) ----------
@@ -942,12 +954,7 @@ function drawInner(ctx, W, H, d, assets, crop, info, safe, slide) {
     drawFit(ctx, fit, pad + 30 * u, y, C.white);
   }
 
-  // İnce alt şerit
-  const sh = 10 * u;
-  ctx.fillStyle = C.cyan;
-  ctx.fillRect(0, H - sh, W * ((slide.index + 1) / slide.total), sh); // ilerleme çubuğu gibi
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.fillRect(W * ((slide.index + 1) / slide.total), H - sh, W, sh);
+  progressBar(ctx, W, H, u, slide);
 }
 
 /** Kapanış slaytı: bulanık kapak fotoğrafı üzerinde logo, mesaj, hesap, sponsorlar */
@@ -1205,13 +1212,8 @@ function drawText(ctx, W, H, d, assets, safe, slide) {
   drawContained(ctx, assets.logo, x, y, w, h, L.landscape ? "left" : "center");
   if (d.handle) smallText(ctx, d.handle, L.landscape ? x : W / 2, y + h + 14 * u, u, C.silver, L.landscape ? "left" : "center", 24);
 
-  if (slide.total > 1) {
-    const sh = 10 * u, done = W * ((slide.index + 1) / slide.total);
-    ctx.fillStyle = C.cyan;
-    ctx.fillRect(0, H - sh, done, sh);
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(done, H - sh, W - done, sh);
-  }
+  if (startFlag) drawChecker(ctx, 0, H - 42 * u, 168 * u, 42 * u, 14 * u);
+  if (slide.index > 0) progressBar(ctx, W, H, u, slide);
 }
 
 const DRAW = { event: drawEvent, sponsor: drawSponsor, special: drawSpecial, announce: drawAnnounce };
@@ -1223,6 +1225,7 @@ const DRAW = { event: drawEvent, sponsor: drawSponsor, special: drawSpecial, ann
 export function renderFormat(ctx, fmt, templateId, data, assets, crop, scale, slide = { kind: "cover", index: 0, total: 1 }) {
   const { w: W, h: H } = fmt;
   const info = {};
+  startFlag = slide.total > 1 && slide.index === 0;
   const bleed = fmt.bleed || 0;
   ctx.setTransform(scale, 0, 0, scale, bleed * scale, bleed * scale);
   ctx.clearRect(-bleed, -bleed, W + 2 * bleed, H + 2 * bleed);
