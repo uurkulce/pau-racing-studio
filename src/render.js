@@ -799,11 +799,14 @@ function drawMember(ctx, W, H, d, assets, crop, info, safe, slide) {
 
 export const MM = 300 / 25.4; // 1 mm kaç px
 export const BADGE_TYPES = {
-  "Takım": { bg: C.cyan, fg: C.navy },
-  "Organizasyon": { bg: "#0284a8", fg: C.white },
-  "Sponsor": { bg: C.navy, fg: C.white },
-  "Misafir": { bg: C.silver, fg: C.navy },
+  "Danışman": { bg: C.navy, fg: C.white },
+  "Kaptan": { bg: "#e11d2e", fg: C.white },
+  "Birim sorumlusu": { bg: "#0284a8", fg: C.white },
+  "Üye": { bg: C.cyan, fg: C.navy },
 };
+export const BADGE_UNITS = ["Elektrik & Yazılım", "Mekanik", "Organizasyon"];
+/** Kartta görünen birim satırı: "Mekanik Birimi" */
+export const unitLabel = (u) => (u ? `${u} Birimi` : "");
 
 function drawQr(ctx, text, x, y, size) {
   qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s)); // Türkçe karakterler için UTF-8
@@ -821,7 +824,7 @@ function drawQr(ctx, text, x, y, size) {
 }
 
 function drawBadge(ctx, W, H, d, assets, crop, info, bleed) {
-  const type = BADGE_TYPES[d.type] || BADGE_TYPES["Takım"];
+  const type = BADGE_TYPES[d.type] || BADGE_TYPES["Üye"];
   const pad = 6 * MM;
   const full = { x: -bleed, y: -bleed, w: W + 2 * bleed, h: H + 2 * bleed };
   ctx.fillStyle = C.white;
@@ -865,7 +868,7 @@ function drawBadge(ctx, W, H, d, assets, crop, info, bleed) {
   if (footH) drawFit(ctx, event, W / 2, footY, C.g500, "center");
 
   const name = fitText(ctx, d.name || "Ad Soyad", { size: hasPhoto ? 92 : 150, min: 56, maxW, maxLines: 2, lh: 0.92, upper: true });
-  const role = fitText(ctx, d.role, { size: hasPhoto ? 36 : 46, min: 26, weight: 600, family: BODY, maxW, maxLines: 2, lh: 1.25 });
+  const role = fitText(ctx, unitLabel(d.role), { size: hasPhoto ? 36 : 46, min: 26, weight: 600, family: BODY, maxW, maxLines: 2, lh: 1.25 });
   const textH = name.height + (role.height ? 14 + role.height : 0);
   const textBottom = footH ? footY - 3 * MM : bandY - 4 * MM;
   const top = headL + 3 * MM;

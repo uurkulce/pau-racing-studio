@@ -5,7 +5,7 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "./style.css";
 import { zipSync } from "fflate";
-import { renderFormat, paginateText, oneLineTitleSize, TITLE_SIZE, TITLE_MIN, TITLE_MAX, clampCrop, drawBadgeGuides, BADGE_TYPES, MM } from "./render.js";
+import { renderFormat, paginateText, oneLineTitleSize, TITLE_SIZE, TITLE_MIN, TITLE_MAX, clampCrop, drawBadgeGuides, BADGE_TYPES, BADGE_UNITS, MM } from "./render.js";
 import { makePdf, withDpi } from "./print.js";
 import logoUrl from "./assets/logo/pau-logo-koyu-zemin.png";
 import logoLightUrl from "./assets/logo/pau-logo-acik-zemin.png";
@@ -91,11 +91,11 @@ const TEMPLATES = {
     hint: "Etkinlikler için PVC kart, 8×11 cm (baskı)",
     fields: [
       { key: "name", label: "Ad Soyad", def: "Ad Soyad" },
-      { key: "role", label: "Birim / görev", def: "Elektrik & Yazılım Birimi" },
-      { key: "type", label: "Kart türü (alt bant)", type: "badgeType", def: "Takım" },
+      { key: "type", label: "Kart türü (alt bant)", type: "badgeType", def: "Üye" },
+      { key: "role", label: "Birim / görev", type: "badgeUnit", def: "Elektrik & Yazılım" },
       { key: "event", label: "Etkinlik adı (isteğe bağlı)", def: "Pamukkale Üniversitesi" },
       { key: "qr", label: "QR kod bağlantısı (boşsa QR yok)", def: "" },
-      { key: "list", label: "Toplu kart: her satıra bir kişi", type: "area", rows: 4, def: "", placeholder: "Ad Soyad; Görev; Tür\nAyşe Yılmaz; Mekanik Birimi; Takım" },
+      { key: "list", label: "Toplu kart: her satıra bir kişi", type: "area", rows: 4, def: "", placeholder: "Ad Soyad; Birim; Tür\nAyşe Yılmaz; Mekanik; Üye\nAli Kaya; ; Danışman" },
     ],
   },
   special: {
@@ -251,14 +251,29 @@ const isBadge = () => state.template === "badge";
 const isText = () => state.template === "text";
 const activeFormats = () => FORMATS.filter((f) => !!f.print === isBadge());
 
-/** 1. kişi alanlardan, sonrakiler toplu listeden ("Ad; Görev; Tür") */
+/** 1. kişi alanlardan, sonrakiler toplu listeden ("Ad; Birim; Tür") */
+const trNorm = (s) => (s || "").trim().toLocaleLowerCase("tr-TR");
+/** "Mekanik Birimi", "elektrik", "yazılım", "E&Y" gibi yazımları birime eşler; bilinmeyen birim boş kalır */
+function matchUnit(s) {
+  const n = trNorm(s).replace(/\s*birimi?$/, "").replace(/\s+/g, " ");
+  if (!n) return "";
+  if (/elektrik|yazılım|e ?& ?y/.test(n)) return BADGE_UNITS[0];
+  return BADGE_UNITS.find((u) => trNorm(u) === n || trNorm(u).startsWith(n)) || "";
+}
+function matchType(s) {
+  const n = trNorm(s);
+  if (!n) return "";
+  if (n === "sorumlu" || n.startsWith("birim sor")) return "Birim sorumlusu";
+  return Object.keys(BADGE_TYPES).find((t) => trNorm(t) === n || trNorm(t).startsWith(n)) || "";
+}
 function badgePeople() {
   const f = state.fields.badge;
-  const types = Object.keys(BADGE_TYPES);
-  const norm = (s) => (s || "").trim().toLocaleLowerCase("tr-TR");
   const extra = (f.list || "").split("\n").filter((l) => l.trim()).map((l) => {
-    const [name, role, type] = l.split(/[;\t]/).map((x) => (x || "").trim());
-    return { name, role: role || "", type: types.find((t) => norm(t) === norm(type)) || f.type };
+    const parts = l.split(/[;\t]/).map((x) => (x || "").trim());
+    let [name, role, type] = parts;
+    // "Ad; Tür" yazıldıysa (birimsiz) ikinci alan türdür
+    if (parts.length === 2 && !matchUnit(role) && matchType(role)) { type = role; role = ""; }
+    return { name, role: matchUnit(role), type: matchType(type) || f.type };
   });
   // Ad alanı boş ya da örnek halde bırakıldıysa yalnızca liste basılır
   const first = !extra.length || (f.name.trim() && f.name !== "Ad Soyad") ? [{ name: f.name, role: f.role, type: f.type }] : [];
@@ -363,9 +378,21 @@ function buildFields() {
     }
     if (f.type === "sponsor") { wrap.append(buildSponsorPicker()); continue; }
     if (f.type === "badgeType") {
-      const sel = h("select", { onchange: (e) => { vals[f.key] = e.target.value; buildSlideTabs(); schedule(); } },
-        Object.keys(BADGE_TYPES).map((t) => h("option", { value: t, selected: vals[f.key] === t }, t)));
+      const sel = h("select", { onchange: (e) => {
+        vals[f.key] = e.target.value;
+        // Birim sorumlusu ve üyede birim boş kalmasın
+        if (!vals.role && !["Danışman", "Kaptan"].includes(vals.type)) vals.role = BADGE_UNITS[0];
+        buildFields(); buildSlideTabs(); schedule();
+      } }, Object.keys(BADGE_TYPES).map((t) => h("option", { value: t, selected: vals[f.key] === t }, t)));
       wrap.append(h("label", { class: "field" }, h("span", {}, f.label), sel));
+      continue;
+    }
+    if (f.type === "badgeUnit") {
+      const optional = ["Danışman", "Kaptan"].includes(vals.type);
+      const opts = [...(optional ? [["", "Birim yok"]] : []), ...BADGE_UNITS.map((u) => [u, u])];
+      const sel = h("select", { onchange: (e) => { vals[f.key] = e.target.value; buildSlideTabs(); schedule(); } },
+        opts.map(([v, t]) => h("option", { value: v, selected: (vals[f.key] || "") === v }, t)));
+      wrap.append(h("label", { class: "field" }, h("span", {}, f.label + (optional ? " (isteğe bağlı)" : "")), sel));
       continue;
     }
     if (isBadge()) {
