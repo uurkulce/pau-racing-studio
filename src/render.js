@@ -960,8 +960,17 @@ function drawClosing(ctx, W, H, d, assets, crop, info, safe) {
     ctx.fillRect(0, 0, W, H);
     const p = coverPlacement(assets.cover, { x: -40 * u, y: -40 * u, w: W + 80 * u, h: H + 80 * u }, { zoom: 1, x: 0.5, y: 0.5 });
     ctx.save();
-    ctx.filter = `blur(${28 * u * (ctx.getTransform().a || 1)}px)`;
-    ctx.drawImage(assets.cover, p.dx, p.dy, p.dw, p.dh);
+    if ("filter" in ctx) {
+      ctx.filter = `blur(${28 * u * (ctx.getTransform().a || 1)}px)`;
+      ctx.drawImage(assets.cover, p.dx, p.dy, p.dw, p.dh);
+    } else {
+      // iPhone/Safari canvas bulanıklığını desteklemez: küçültüp büyüterek yumuşat
+      const small = document.createElement("canvas");
+      small.width = 48;
+      small.height = Math.max(1, Math.round((48 * p.dh) / p.dw));
+      small.getContext("2d").drawImage(assets.cover, 0, 0, small.width, small.height);
+      ctx.drawImage(small, p.dx, p.dy, p.dw, p.dh);
+    }
     ctx.restore();
     ctx.fillStyle = "rgba(12,22,42,0.86)";
     ctx.fillRect(0, 0, W, H);

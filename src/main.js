@@ -166,6 +166,25 @@ function svgRatio(text) {
   return w && h ? +w[1] / +h[1] : null;
 }
 
+// Telefon düzeni (style.css'teki sorguyla aynı olmalı) ve dokunmatik ekran
+const NARROW = window.matchMedia("(max-width: 900px), (pointer: coarse) and (max-height: 500px)");
+const TOUCH = window.matchMedia("(pointer: coarse)").matches;
+const MAX_TOUCH_SIDE = 4096; // telefonda çok büyük fotoğraflar belleği doldurmasın
+
+async function shrinkForPhone(img, type) {
+  const k = MAX_TOUCH_SIDE / Math.max(img.naturalWidth, img.naturalHeight);
+  if (!TOUCH || k >= 1) return img;
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k);
+  c.height = Math.round(img.naturalHeight * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((res) => c.toBlob(res, type === "image/png" ? "image/png" : "image/jpeg", 0.95));
+  c.width = c.height = 0;
+  if (!blob) return img;
+  URL.revokeObjectURL(img.src);
+  return loadImg(URL.createObjectURL(blob));
+}
+
 function loadImg(url) {
   return new Promise((res, rej) => {
     const img = new Image();
@@ -386,7 +405,7 @@ async function addPhotos(files) {
   const list = [...(files || [])].filter((f) => f.type.startsWith("image/"));
   for (const file of list) {
     if (state.photos.length >= MAX_PHOTOS) break;
-    const img = await loadImg(URL.createObjectURL(file));
+    const img = await shrinkForPhone(await loadImg(URL.createObjectURL(file)), file.type);
     state.photos.push({ img, name: file.name, caption: "", crops: newCrops() });
   }
   if (list.length) state.slide = state.photos.length === list.length ? 0 : state.slide;
@@ -537,14 +556,33 @@ function buildPreviews() {
 
     // Fotoğrafı sürükleyerek konumlandırma
     let drag = null;
+    const pointers = new Map(); // parmak konumları (iki parmakla yakınlaştırma için)
+    let pinch = 0;
+    const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const zoomBy = (factor) => {
+      const c = slideCrop(currentSlide(), f0.id);
+      c.zoom = Math.min(3, Math.max(infos[f0.id]?.photo?.minZoom ?? 1, c.zoom * factor));
+      clampCrop(c, infos[f0.id]?.photo);
+      schedule();
+    };
     canvas.addEventListener("pointerdown", (e) => {
       if (!infos[f0.id]?.photo || currentSlide().photo < 0) return;
-      drag = { x: e.clientX, y: e.clientY };
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) { pinch = spread(); drag = null; }
+      else if (pointers.size === 1) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
       canvas.classList.add("dragging");
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (!drag) return;
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const d = spread();
+        if (pinch > 0 && d > 0) zoomBy(d / pinch);
+        pinch = d;
+        return;
+      }
+      if (!drag || drag.id !== e.pointerId) return;
       const f = fmtSize(f0);
       const k = (f.w + 2 * (f.bleed || 0)) / canvas.clientWidth; // css px → taban px
       const info = infos[f0.id].photo;
@@ -552,20 +590,22 @@ function buildPreviews() {
       c.x -= ((e.clientX - drag.x) * k) / info.dw;
       c.y -= ((e.clientY - drag.y) * k) / info.dh;
       clampCrop(c, info);
-      drag = { x: e.clientX, y: e.clientY };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
       schedule();
     });
-    const end = () => { drag = null; canvas.classList.remove("dragging"); };
+    const end = (e) => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      const [rest] = pointers; // bir parmak kaldıysa sürüklemeye devam et
+      drag = rest ? { id: rest[0], ...rest[1] } : null;
+      if (!drag) canvas.classList.remove("dragging");
+    };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("wheel", (e) => {
-      const s = currentSlide();
-      if (s.photo < 0) return;
+      if (currentSlide().photo < 0) return;
       e.preventDefault();
-      const c = slideCrop(s, f0.id);
-      c.zoom = Math.min(3, Math.max(infos[f0.id]?.photo?.minZoom ?? 1, c.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
-      clampCrop(c, infos[f0.id]?.photo);
-      schedule();
+      zoomBy(e.deltaY < 0 ? 1.06 : 1 / 1.06);
     }, { passive: false });
   }
 }
@@ -581,7 +621,7 @@ function renderAll() {
   const a = slideAssets(slide);
   const dpr = window.devicePixelRatio || 1;
   const many = slide.total > 1;
-  $("#download-all").textContent = isBadge()
+  $("#download-all").textContent = NARROW.matches ? (isBadge() ? "İndir (PDF)" : "İndir (ZIP)") : isBadge()
     ? (many ? `${slide.total} kartı indir (PDF)` : "Kartı indir (PDF)")
     : many ? `Hepsini indir (ZIP · ${slide.total} slayt × 3)` : "Hepsini indir (ZIP)";
   for (const f0 of FORMATS) cards[f0.id].card.hidden = !!f0.print !== isBadge();
@@ -595,7 +635,12 @@ function renderAll() {
     const { canvas, sizeLabel, zoom, dl } = cards[f0.id];
     const bleed = f.bleed || 0;
     const fullW = f.w + 2 * bleed, fullH = f.h + 2 * bleed;
-    const cssH = fullW / fullH > 1.4 ? PREVIEW_H * 0.6 : PREVIEW_H;
+    let cssH = fullW / fullH > 1.4 ? PREVIEW_H * 0.6 : PREVIEW_H;
+    if (NARROW.matches) {
+      // Ekrana sığsın; altta/üstte sayfayı kaydıracak yer kalsın
+      const maxW = ($("#previews").clientWidth || window.innerWidth - 24) - 26;
+      cssH = Math.min(cssH, window.innerHeight * 0.55, (maxW * fullH) / fullW);
+    }
     const cssW = Math.round((cssH * fullW) / fullH);
     canvas.style.width = cssW + "px";
     canvas.style.height = cssH + "px";
@@ -623,7 +668,7 @@ function exportBlob(slide, id) {
   c.width = f.w * EXPORT_SCALE;
   c.height = f.h * EXPORT_SCALE;
   renderFormat(c.getContext("2d"), f, state.template, slideData(slide), slideAssets(slide), slideCrop(slide, id), EXPORT_SCALE, slide);
-  return new Promise((res) => c.toBlob(res, "image/png"));
+  return new Promise((res) => c.toBlob((b) => { c.width = c.height = 0; res(b); }, "image/png"));
 }
 
 function slug(s) {
@@ -646,7 +691,7 @@ function downloadBlob(blob, name) {
   const a = h("a", { href: URL.createObjectURL(blob), download: name });
   document.body.append(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); // telefonda indirme onayı beklenebilir
 }
 
 // ---------- Yaka kartı baskı çıktıları ----------
@@ -661,13 +706,19 @@ function badgeCanvas(slide) {
 }
 
 const toBlob = (c, type, q) => new Promise((res) => c.toBlob(res, type, q));
-const badgePng = async (slide) => withDpi(await toBlob(badgeCanvas(slide), "image/png"), BADGE.dpi);
+const badgePng = async (slide) => {
+  const c = badgeCanvas(slide);
+  const blob = await toBlob(c, "image/png");
+  c.width = c.height = 0;
+  return withDpi(blob, BADGE.dpi);
+};
 
 async function badgePdf(list) {
   const pages = [];
   for (const s of list) {
     const c = badgeCanvas(s);
     pages.push({ jpeg: new Uint8Array(await (await toBlob(c, "image/jpeg", 0.95)).arrayBuffer()), pxW: c.width, pxH: c.height });
+    c.width = c.height = 0;
   }
   return makePdf(pages, { wMm: BADGE.wMm, hMm: BADGE.hMm, bleedMm: state.bleed ? BADGE.bleedMm : 0 });
 }
@@ -698,10 +749,32 @@ async function downloadAll() {
       }
     const zip = zipSync(files, { level: 0 });
     downloadBlob(new Blob([zip], { type: "application/zip" }), `pau-racing_${slug(state.fields[state.template].title || state.fields[state.template].memberName)}_${new Date().toISOString().slice(0, 10)}.zip`);
+  } catch (err) {
+    console.error(err);
+    alert("İndirme hazırlanamadı, cihazın belleği yetmemiş olabilir. Slaytları tek tek indirmeyi deneyin.");
   } finally {
     btn.disabled = false;
     btn.textContent = label;
   }
+}
+
+// ---------- Telefon ----------
+
+function setupMobile() {
+  const tabs = [...document.querySelectorAll(".mtabs button")];
+  for (const t of tabs)
+    t.addEventListener("click", () => {
+      document.body.dataset.view = t.dataset.view;
+      tabs.forEach((x) => x.classList.toggle("active", x === t));
+      window.scrollTo(0, 0);
+      schedule();
+    });
+  if (!TOUCH) return;
+  $("#drop strong").textContent = "Fotoğraf eklemek için dokunun";
+  $("#drop span").textContent = "galeriden birden fazla seçebilirsiniz";
+  $(".tip").textContent = "Fotoğrafı parmağınızla sürükleyin, iki parmakla yakınlaştırıp uzaklaştırın; “Sığdır” tamamını gösterir. Sayfayı kaydırmak için görselin dışından tutun. Birden fazla fotoğraf kaydırmalı gönderi olur.";
+  delete $(".tip").dataset.social;
+  schedule();
 }
 
 // ---------- Başlat ----------
@@ -733,6 +806,7 @@ async function init() {
   schedule();
   document.fonts.addEventListener("loadingdone", schedule);
   window.addEventListener("resize", schedule);
+  setupMobile();
 }
 
 init();

@@ -7,7 +7,7 @@
     <style>body:not(.ready) .topbar, body:not(.ready) .layout { display: none; }</style>
     <title>PAU Racing · Sosyal Medya Stüdyosu</title>
   </head>
-  <body>
+  <body data-view="edit">
     <div id="open-warning" style="font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:60px auto;padding:24px;border:2px solid #06c1e9;border-radius:8px">
       <h1 style="font-size:22px;margin-bottom:10px">Stüdyo yükleniyor…</h1>
       <p>Bu yazı kaybolmuyorsa sayfayı yenileyin ve güncel bir tarayıcı (Chrome, Edge, Firefox, Safari) kullanın.</p>
@@ -47,6 +47,11 @@
         <div id="previews" class="previews"></div>
       </section>
     </main>
+
+    <nav class="mtabs">
+      <button type="button" data-view="edit" class="active">Düzenle</button>
+      <button type="button" data-view="preview">Önizle ve indir</button>
+    </nav>
 
     <script type="module" src="./main.js"></script>
   </body>

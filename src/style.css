@@ -174,8 +174,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .li-size { width: auto; padding: 4px 8px; font-size: 12px; margin-left: auto; }
 
 .canvas-wrap { display: grid; place-items: center; }
-.preview { display: block; border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); touch-action: none; }
-.preview.draggable { cursor: grab; }
+.preview { display: block; border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.preview.draggable { cursor: grab; touch-action: none; }
 .preview.dragging { cursor: grabbing; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -184,7 +184,45 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .zoom { flex: 1; min-width: 60px; accent-color: var(--cyan); }
 .zoom:disabled { opacity: 0.35; }
 
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
-  .panel { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--black-3); }
+.mtabs { display: none; }
+
+/* Telefon (main.js'teki NARROW sorgusuyla aynı) */
+@media (max-width: 900px), (pointer: coarse) and (max-height: 500px) {
+  body { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .topbar { padding: 10px 12px; gap: 10px; }
+  .brand img { height: 28px; }
+  .brand span { display: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .panel { position: static; max-height: none; border-right: 0; padding: 16px 12px 24px; }
+  .stage { padding: 14px 12px 24px; }
+  body[data-view="edit"] .stage, body[data-view="preview"] .panel { display: none; }
+  .previews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .card { padding: 12px; }
+  .templates { grid-template-columns: 1fr 1fr; }
+  .tpl { align-content: start; }
+  .slides { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
+  .slides > * { flex: 0 0 auto; }
+
+  /* 16px: iOS yazı alanına dokununca sayfayı büyütmesin */
+  .field input, .field textarea, .field select, .photo-meta input, .li-size { font-size: 16px; }
+  .btn { min-height: 44px; font-size: 14px; }
+  .controls .btn { flex: 1; }
+  .zoom { height: 32px; }
+  .check { min-height: 36px; }
+  .photo-item { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .photo-actions { gap: 4px; }
+  .photo-actions button { width: 38px; height: 30px; font-size: 12px; }
+
+  .mtabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--black-2); border-top: 1px solid var(--black-3);
+  }
+  .mtabs button {
+    min-height: 44px; border: 1px solid var(--black-3); border-radius: 6px; background: transparent; cursor: pointer;
+    font-family: var(--display); font-weight: 800; font-size: 17px; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .mtabs button.active { background: var(--cyan); border-color: var(--cyan); color: var(--black); }
 }
+body:not(.ready) .mtabs { display: none; }
