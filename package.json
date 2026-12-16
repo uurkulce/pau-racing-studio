@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --open",
     "start": "vite --open",
-    "build": "vite build && node -e \"require('fs').copyFileSync('dist/index.html','PAU-Racing-Studyo.html')\"",
+    "build": "vite build && node -e \"for (const f of ['index.html','PAU-Racing-Studyo.html']) require('fs').copyFileSync('dist/index.html', f)\"",
     "preview": "vite preview"
   },
   "devDependencies": {

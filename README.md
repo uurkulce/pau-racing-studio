@@ -7,14 +7,16 @@ Web sitesi değildir; tarayıcıda çalışan küçük bir araçtır. Fotoğrafl
 
 **`PAU-Racing-Studyo.html` dosyasına çift tıklayın.** Kurulum gerekmez, internet gerekmez; tek dosya her şeyi içerir ve başka bilgisayarlara da kopyalanabilir. (`baslat.bat` aynı dosyayı açar.)
 
-`index.html` kaynak dosyadır, doğrudan açılmaz.
+**İnternetten:** https://uurkulce.github.io/pau-racing-studio/
+
+Kaynak dosyalar `src/` içindedir. Kök dizindeki `index.html` ve `PAU-Racing-Studyo.html` üretilen dosyalardır: elle düzenlemeyin. Kodu değiştirdikten sonra `npm run build` çalıştırıp ikisini de commit edin, yoksa site eski kalır.
 
 ### Geliştirme (kodu değiştirecekseniz)
 
 ```
 npm install      # yalnızca ilk sefer
 npm run dev      # canlı geliştirme sunucusu (http://localhost:5173)
-npm run build    # PAU-Racing-Studyo.html dosyasını yeniden üretir
+npm run build    # index.html ve PAU-Racing-Studyo.html dosyalarını yeniden üretir
 ```
 
 ## Çıktılar (hepsi 2x PNG)
