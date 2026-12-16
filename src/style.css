@@ -186,6 +186,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .zoom { flex: 1; min-width: 60px; accent-color: var(--cyan); }
 .zoom:disabled { opacity: 0.35; }
 
+.page-card { display: grid; gap: 8px; background: var(--black); border: 1px solid var(--black-3); border-radius: 8px; padding: 10px; }
+.page-card.active { border-color: var(--cyan); }
+.page-card .field input, .page-card .field textarea { background: var(--black-2); }
+.page-head { display: flex; justify-content: space-between; align-items: center; }
+.page-head strong { font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cyan); }
+.page-actions { display: flex; gap: 4px; }
+.page-actions button { width: 30px; height: 24px; }
+.page-card .warn { margin: 0; }
+.warn[hidden] { display: none; }
+.add-page { justify-self: stretch; }
+.slide-tab.add { padding: 4px 14px; height: 38px; font-size: 20px; color: var(--cyan); border-style: dashed; }
+
 .mtabs { display: none; }
 
 /* Telefon (main.js'teki NARROW sorgusuyla aynı) */
@@ -214,6 +226,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .photo-item { grid-template-columns: 56px minmax(0, 1fr) auto; }
   .photo-actions { gap: 4px; }
   .photo-actions button { width: 38px; height: 30px; font-size: 12px; }
+  .page-actions button { width: 40px; height: 34px; }
+  .btn.small { min-height: 40px; }
+  .slide-tab, .slide-tab.add { min-height: 44px; min-width: 44px; justify-content: center; }
 
   .mtabs {
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px;

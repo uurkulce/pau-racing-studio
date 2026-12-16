@@ -1035,10 +1035,11 @@ function drawClosing(ctx, W, H, d, assets, crop, info, safe) {
 
 // ---------- Düz yazı ----------
 
+export const TITLE_SIZE = 108, TITLE_MIN = 40, TITLE_MAX = 180;
 const TEXT_MAX = 46, TEXT_MIN = 30, TEXT_LH = 1.45, TEXT_MAX_PAGES = 10;
 
 /** Yazı şablonunun yerleşimi: başlık, gövde alanı ve logonun yeri */
-function textLayout(ctx, W, H, title, safe) {
+function textLayout(ctx, W, H, title, safe, titleSize = TITLE_SIZE) {
   const landscape = W / H > 1.4;
   const u = Math.min(W, H) / 1080;
   const pad = (landscape ? 80 : 72) * u;
@@ -1046,11 +1047,11 @@ function textLayout(ctx, W, H, title, safe) {
   const bottom = H - safe.bottom - pad * 0.7;
   if (landscape) {
     const colW = W * 0.36 - pad;
-    const fit = fitText(ctx, title, { size: 112 * u, min: 56 * u, maxW: colW, maxLines: 4, lh: 0.96, upper: true });
+    const fit = fitText(ctx, title, { size: titleSize * u, min: titleSize * u * 0.5, maxW: colW, maxLines: 6, lh: 0.96, upper: true });
     const x = W * 0.42;
     return { u, pad, landscape, title: fit, titleY: top + 66 * u, body: { x, y: top + 56 * u, w: W - x - pad, h: bottom - top - 56 * u }, logo: { x: pad, y: bottom - 150 * u, w: 280 * u, h: 100 * u } };
   }
-  const fit = fitText(ctx, title, { size: 108 * u, min: 58 * u, maxW: W - pad * 2, maxLines: 3, lh: 0.96, upper: true });
+  const fit = fitText(ctx, title, { size: titleSize * u, min: titleSize * u * 0.5, maxW: W - pad * 2, maxLines: 6, lh: 0.96, upper: true });
   const titleY = top + 56 * u;
   const bodyY = titleY + fit.height + (fit.height ? 100 : 0) * u;
   const logoY = bottom - 140 * u;
@@ -1107,9 +1108,9 @@ function splitText(text, n) {
  * "---" satırı yazılırsa oradan elle bölünür.
  * @param sizes [{ w, h, safe }]
  */
-export function paginateText(title, body, sizes) {
+export function paginateText(title, body, sizes, titleSize) {
   const ctx = document.createElement("canvas").getContext("2d");
-  const boxes = sizes.map((s) => textLayout(ctx, s.w, s.h, title, s.safe || { top: 0, bottom: 0 }));
+  const boxes = sizes.map((s) => textLayout(ctx, s.w, s.h, title, s.safe || { top: 0, bottom: 0 }, titleSize));
   const fits = (t) => boxes.every((b) => fitBody(ctx, t, b.body, b.u, TEXT_MIN));
   const pages = [];
   for (const chunk of String(body || "").split(/^\s*---\s*$/m).map((s) => s.trim()).filter(Boolean)) {
@@ -1118,6 +1119,22 @@ export function paginateText(title, body, sizes) {
     pages.push(...parts);
   }
   return pages.length ? pages : [""];
+}
+
+/** Başlığın bütün formatlarda tek satıra sığdığı en büyük punto */
+export function oneLineTitleSize(title, sizes) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const t = up(String(title).replace(/\s+/g, " ").trim());
+  ctx.font = font(800, 100);
+  const per100 = ctx.measureText(t).width;
+  if (!per100) return TITLE_SIZE;
+  const max = sizes.map((s) => {
+    const L = textLayout(ctx, s.w, s.h, "", s.safe || { top: 0, bottom: 0 });
+    const maxW = L.landscape ? s.w * 0.36 - L.pad : s.w - L.pad * 2;
+    ctx.font = font(800, 100);
+    return (100 * maxW) / per100 / L.u;
+  });
+  return Math.max(TITLE_MIN, Math.min(TITLE_MAX, Math.floor(Math.min(...max) * 0.99)));
 }
 
 function textBackground(ctx, W, H, u) {
@@ -1139,7 +1156,7 @@ function textBackground(ctx, W, H, u) {
 }
 
 function drawText(ctx, W, H, d, assets, safe, slide) {
-  const L = textLayout(ctx, W, H, d.title, safe);
+  const L = textLayout(ctx, W, H, d.title, safe, d.titleSize);
   const { u, pad } = L;
   textBackground(ctx, W, H, u);
   const top = safe.top + pad * 0.7;

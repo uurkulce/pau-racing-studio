@@ -5,7 +5,7 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "./style.css";
 import { zipSync } from "fflate";
-import { renderFormat, paginateText, clampCrop, drawBadgeGuides, BADGE_TYPES, MM } from "./render.js";
+import { renderFormat, paginateText, oneLineTitleSize, TITLE_SIZE, TITLE_MIN, TITLE_MAX, clampCrop, drawBadgeGuides, BADGE_TYPES, MM } from "./render.js";
 import { makePdf, withDpi } from "./print.js";
 import logoUrl from "./assets/logo/pau-logo-koyu-zemin.png";
 import logoLightUrl from "./assets/logo/pau-logo-acik-zemin.png";
@@ -72,8 +72,6 @@ const TEMPLATES = {
     hint: "Biz kimiz, bilgi paylaşımı (uzun metin slaytlara bölünür)",
     fields: [
       { key: "textPreset", label: "Hazır metin", type: "textPreset" },
-      { key: "title", label: "Başlık", type: "area", def: "Biz kimiz?" },
-      { key: "body", label: "Metin (boş satır yeni paragraf, --- yeni slayt)", type: "area", rows: 10, def: TEXT_PRESETS[0].body },
     ],
   },
   member: {
@@ -156,6 +154,7 @@ const state = {
   handle: "@pauracingfsaeteam",
   linkedinSize: "square",
   photos: [], // { img, name, caption, crops }
+  textPages: [{ title: TEXT_PRESETS[0].title, body: TEXT_PRESETS[0].body, size: TITLE_SIZE }], // düz yazı sayfaları
   bleed: false,
   slide: 0,
   closing: {
@@ -250,15 +249,6 @@ const allSponsors = () => [...SPONSORS, ...customSponsors];
 /** Kapak (1. fotoğraf) + ara slaytlar (diğer fotoğraflar) + kapanış */
 const isBadge = () => state.template === "badge";
 const isText = () => state.template === "text";
-
-let pageCache = { key: "", pages: [""] };
-function textPages() {
-  const { title, body } = state.fields.text;
-  const key = JSON.stringify([title, body, state.linkedinSize]);
-  if (key !== pageCache.key)
-    pageCache = { key, pages: paginateText(title, body, FORMATS.filter((f) => !f.print).map(fmtSize)) };
-  return pageCache.pages;
-}
 const activeFormats = () => FORMATS.filter((f) => !!f.print === isBadge());
 
 /** 1. kişi alanlardan, sonrakiler toplu listeden ("Ad; Görev; Tür") */
@@ -282,7 +272,7 @@ function slides() {
     return people.map((person, i) => ({ kind: "badge", person, photo: i < n ? i : -1, label: person.name || `Kart ${i + 1}`, index: i, total: people.length }));
   }
   const list = isText()
-    ? textPages().map((pageText, i) => ({ kind: "text", pageText, photo: -1, label: String(i + 1) }))
+    ? state.textPages.map((page, i) => ({ kind: "text", page, photo: -1, label: String(i + 1) }))
     : [{ kind: "cover", photo: n ? 0 : -1, label: "Kapak" }];
   if (!isText()) for (let i = 1; i < n; i++) list.push({ kind: "inner", photo: i, label: String(i + 1) });
   if ((isText() ? list.length : n) >= 2 && state.closing.enabled) list.push({ kind: "closing", photo: -1, label: "Kapanış" });
@@ -303,7 +293,7 @@ function slideData(slide) {
     d.sponsorId = state.sponsorId;
     d.sponsorName = allSponsors().find((s) => s.id === state.sponsorId)?.name;
   }
-  if (slide.kind === "text") d.pageText = slide.pageText;
+  if (slide.kind === "text") Object.assign(d, { title: slide.page.title, pageText: slide.page.body, titleSize: slide.page.size });
   if (slide.kind === "inner") {
     const p = state.photos[slide.photo];
     d.caption = p.caption;
@@ -362,17 +352,13 @@ function buildFields() {
     if (f.type === "textPreset") {
       const sel = h("select", { onchange: (e) => {
         const p = TEXT_PRESETS[+e.target.value]; if (!e.target.value || !p) return;
-        Object.assign(vals, { title: p.title, body: p.body });
+        if (state.textPages.length > 1 && !confirm("Mevcut sayfalar silinip hazır metin yüklensin mi?")) { e.target.value = ""; return; }
+        const page = { title: p.title, body: p.body, size: TITLE_SIZE };
+        state.textPages = [page];
+        splitPage(page);
         state.slide = 0; buildFields(); buildSlideTabs(); schedule();
       } }, h("option", { value: "" }, "Seçin…"), TEXT_PRESETS.map((p, i) => h("option", { value: i }, p.name)));
       wrap.append(h("label", { class: "field" }, h("span", {}, f.label), sel));
-      continue;
-    }
-    if (isText()) {
-      const input = h("textarea", { rows: f.rows || 2 });
-      input.value = vals[f.key] ?? "";
-      input.addEventListener("input", () => { vals[f.key] = input.value; buildClosing(); buildSlideTabs(); schedule(); });
-      wrap.append(h("label", { class: "field" }, h("span", {}, f.label), input));
       continue;
     }
     if (f.type === "sponsor") { wrap.append(buildSponsorPicker()); continue; }
@@ -403,14 +389,20 @@ function buildFields() {
   if (isBadge()) {
     wrap.append(checkField("Baskı için 3 mm taşma payı ekle", state.bleed, (v) => { state.bleed = v; schedule(); }));
     wrap.append(h("p", { class: "hint" }, "Üstteki 14 mm askı deliği için boş bırakılır. Fotoğraflar sırayla kartlara eşleşir: 1. fotoğraf 1. karta."));
-  } else wrap.append(textField("Hesap adı (boş bırakılabilir)", state.handle, (v) => (state.handle = v)));
+  } else {
+    if (isText()) wrap.append(
+      h("div", { id: "text-pages", class: "fields" }),
+      h("button", { type: "button", class: "btn add-page", onclick: () => addPage(state.textPages.length - 1) }, "+ Sayfa ekle"));
+    wrap.append(textField("Hesap adı (boş bırakılabilir)", state.handle, (v) => (state.handle = v)));
+  }
+  if (isText()) syncPageCards();
   buildClosing();
 }
 
 function buildClosing() {
   const wrap = $("#closing");
   wrap.innerHTML = "";
-  const show = isText() ? textPages().length >= 2 : state.photos.length >= 2 && !isBadge();
+  const show = isText() ? state.textPages.length >= 2 : state.photos.length >= 2 && !isBadge();
   wrap.hidden = !show;
   $("#closing-title").hidden = !show;
   $("#closing-title").textContent = `${isText() ? 3 : 4} · Kapanış slaytı`;
@@ -444,6 +436,115 @@ function buildSponsorPicker() {
   } });
   grid.append(h("button", { class: "sp add", onclick: () => file.click() }, h("span", {}, "+ Logo yükle"), file));
   return h("div", { class: "field" }, h("span", {}, "Sponsor logosu (şeffaf PNG / SVG önerilir)"), grid);
+}
+
+// ---------- Düz yazı sayfaları ----------
+
+const textSizes = () => FORMATS.filter((f) => !f.print).map(fmtSize);
+const splitParts = (page) => paginateText(page.title, page.body, textSizes(), page.size);
+
+/** Sığmayan sayfayı böler; yeni sayfalar aynı başlık ve boyutla başlar */
+function splitPage(page) {
+  const i = state.textPages.indexOf(page);
+  if (i < 0) return false;
+  const parts = splitParts(page);
+  if (parts.length < 2) return false;
+  page.body = parts[0];
+  state.textPages.splice(i + 1, 0, ...parts.slice(1).map((body) => ({ title: page.title, body, size: page.size })));
+  return true;
+}
+
+function pagesChanged() {
+  syncPageCards();
+  buildClosing();
+  buildSlideTabs();
+  schedule();
+}
+
+function addPage(after) {
+  const from = state.textPages[after];
+  state.textPages.splice(after + 1, 0, { title: from?.title || "", body: "", size: from?.size || TITLE_SIZE });
+  state.slide = after + 1;
+  pagesChanged();
+  const el = state.textPages[after + 1].el;
+  if (el) { showView("edit"); el.scrollIntoView({ block: "nearest" }); el.querySelector("textarea.page-body").focus({ preventScroll: true }); }
+}
+
+function pageCard(page) {
+  const select = () => {
+    const i = state.textPages.indexOf(page);
+    if (state.slide !== i) { state.slide = i; buildSlideTabs(); schedule(); }
+  };
+  const move = (dir) => {
+    const i = state.textPages.indexOf(page), j = i + dir;
+    if (j < 0 || j >= state.textPages.length) return;
+    [state.textPages[i], state.textPages[j]] = [state.textPages[j], state.textPages[i]];
+    state.slide = j;
+    pagesChanged();
+  };
+  const remove = () => {
+    if (state.textPages.length < 2 || (page.body.trim() && !confirm("Bu sayfa silinsin mi?"))) return;
+    state.textPages.splice(state.textPages.indexOf(page), 1);
+    state.slide = Math.min(state.slide, state.textPages.length - 1);
+    pagesChanged();
+  };
+
+  const title = h("textarea", { class: "page-title", rows: 1 });
+  const size = h("input", { type: "range", class: "zoom", min: TITLE_MIN, max: TITLE_MAX, step: 1 });
+  const sizeText = h("b", {});
+  const body = h("textarea", { class: "page-body", rows: 7 });
+  const warn = h("div", { class: "warn" }, "Metin bu sayfaya sığmıyor. ",
+    h("button", { type: "button", class: "btn small", onclick: () => { if (splitPage(page)) pagesChanged(); } }, "Sayfalara böl"));
+
+  const setSize = (v) => { page.size = v; page.refresh(); select(); schedule(); };
+  title.addEventListener("input", () => { page.title = title.value; schedule(); });
+  size.addEventListener("input", () => setSize(+size.value));
+  body.addEventListener("input", () => { page.body = body.value; page.refresh(); schedule(); });
+  // Kutudan çıkınca taşan metin kendiliğinden yeni sayfalara bölünür
+  body.addEventListener("change", () => setTimeout(() => { if (splitPage(page)) pagesChanged(); }, 200));
+
+  const up = h("button", { type: "button", title: "Öne al", onclick: () => move(-1) }, "▲");
+  const down = h("button", { type: "button", title: "Geri al", onclick: () => move(1) }, "▼");
+  const del = h("button", { type: "button", title: "Sayfayı sil", onclick: remove }, "✕");
+  const name = h("strong", {});
+  const el = h("div", { class: "page-card" },
+    h("div", { class: "page-head" }, name, h("div", { class: "photo-actions page-actions" }, up, down, del)),
+    h("label", { class: "field" }, h("span", {}, "Başlık"), title),
+    h("label", { class: "field" }, h("span", {}, "Başlık boyutu: ", sizeText), size),
+    h("button", { type: "button", class: "btn small", onclick: () => {
+      page.title = page.title.replace(/\s+/g, " ").trim();
+      title.value = page.title;
+      setSize(oneLineTitleSize(page.title, textSizes()));
+    } }, "Tek satıra sığdır"),
+    h("label", { class: "field" }, h("span", {}, "Metin (boş satır yeni paragraf)"), body),
+    warn);
+  el.addEventListener("focusin", select);
+
+  page.el = el;
+  page.refresh = () => {
+    if (title.value !== page.title) title.value = page.title;
+    if (body.value !== page.body) body.value = page.body;
+    size.value = page.size;
+    sizeText.textContent = `${page.size} pt`;
+    warn.hidden = splitParts(page).length < 2;
+    const i = state.textPages.indexOf(page);
+    name.textContent = `${i + 1}. sayfa`;
+    up.disabled = i === 0;
+    down.disabled = i === state.textPages.length - 1;
+    del.disabled = state.textPages.length < 2;
+    el.classList.toggle("active", i === state.slide);
+  };
+  return el;
+}
+
+/** Sayfa kutularını duruma eşitler; var olanları yeniden kurmaz (yazarken odak kaybolmasın) */
+function syncPageCards() {
+  const wrap = $("#text-pages");
+  if (!wrap) return;
+  const els = state.textPages.map((p) => p.el || pageCard(p));
+  for (const child of [...wrap.children]) if (!els.includes(child)) child.remove();
+  els.forEach((el, i) => { if (wrap.children[i] !== el) wrap.insertBefore(el, wrap.children[i] || null); });
+  state.textPages.forEach((p) => p.refresh());
 }
 
 // ---------- Fotoğraflar ----------
@@ -530,13 +631,17 @@ function buildSlideTabs() {
   const list = slides();
   const wrap = $("#slides");
   wrap.innerHTML = "";
-  wrap.hidden = list.length < 2;
-  if (list.length < 2) return;
-  wrap.append(h("span", { class: "slides-label" }, isBadge() ? `${list.length} yaka kartı` : `Kaydırmalı gönderi · ${list.length} slayt`));
+  wrap.hidden = list.length < 2 && !isText();
+  if (wrap.hidden) return;
+  wrap.append(h("span", { class: "slides-label" }, isBadge() ? `${list.length} yaka kartı` : list.length < 2 ? "Tek sayfa" : `Kaydırmalı gönderi · ${list.length} slayt`));
   for (const s of list) {
-    wrap.append(h("button", { class: "slide-tab" + (s.index === state.slide ? " active" : ""), onclick: () => { state.slide = s.index; buildSlideTabs(); buildPhotoList(); schedule(); } },
+    wrap.append(h("button", { class: "slide-tab" + (s.index === state.slide ? " active" : ""), onclick: () => { state.slide = s.index; buildSlideTabs(); buildPhotoList(); syncPageCards(); schedule(); } },
       s.photo >= 0 ? h("img", { src: state.photos[s.photo].img.src, alt: "" }) : null,
       h("span", {}, s.label)));
+  }
+  if (isText()) {
+    wrap.append(h("button", { class: "slide-tab add", title: "Yeni sayfa ekle", onclick: () => addPage(Math.min(state.slide, state.textPages.length - 1)) }, h("span", {}, "+")));
+    state.textPages.forEach((p, i) => p.el?.classList.toggle("active", i === state.slide));
   }
 }
 
@@ -562,7 +667,7 @@ function buildPreviews() {
     const extra = f0.id === "linkedin"
       ? h("select", { class: "li-size", onchange: (e) => {
           state.linkedinSize = e.target.value;
-          buildClosing(); buildSlideTabs();
+          buildClosing(); buildSlideTabs(); syncPageCards();
           state.photos.forEach((p) => (p.crops.linkedin = { zoom: 1, x: 0.5, y: 0.5 }));
           schedule();
         } }, Object.entries(LINKEDIN_SIZES).map(([k, s]) => h("option", { value: k, selected: k === state.linkedinSize }, s.label)))
@@ -677,7 +782,7 @@ function renderAll() {
   tip.dataset.social ??= tip.textContent;
   for (const f0 of FORMATS) cards[f0.id].card.classList.toggle("no-photo", isText());
   tip.textContent = isText()
-    ? "Metni yazın; sığmazsa otomatik olarak birden fazla slayta bölünür. Boş satır yeni paragraf açar, tek başına --- satırı yeni slayta geçirir."
+    ? "Her sayfanın başlığı ve metni ayrıdır. “+” yeni sayfa ekler. Sığmayan metin, kutudan çıkınca yeni sayfalara bölünür."
     : isBadge()
     ? "Kesik çizgi askı deliğinin yerini gösterir, çıktıya basılmaz. PNG 300 dpi iner; PDF gerçek 8×11 cm ölçüsündedir. Matbaaya PDF gönderin ve “%100 / gerçek boyut” ile bastırın."
     : tip.dataset.social;
@@ -722,6 +827,8 @@ function exportBlob(slide, id) {
   return new Promise((res) => c.toBlob((b) => { c.width = c.height = 0; res(b); }, "image/png"));
 }
 
+const contentName = () => (isText() ? state.textPages[0].title : state.fields[state.template].title || state.fields[state.template].memberName);
+
 function slug(s) {
   const map = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", İ: "i" };
   return (s || "icerik").toLocaleLowerCase("tr-TR").replace(/[çğıöşüİ]/g, (m) => map[m] || m).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "icerik";
@@ -735,7 +842,7 @@ function fileName(slide, id, short = false) {
   const part = slide.total > 1 ? `${num}-${KIND[slide.kind]}` : "";
   if (short) return `${part || id}.png`;
   const d = new Date().toISOString().slice(0, 10);
-  return ["pau-racing", slug(state.fields[state.template].title || state.fields[state.template].memberName), id, part, `${f.w * EXPORT_SCALE}x${f.h * EXPORT_SCALE}`, d].filter(Boolean).join("_") + ".png";
+  return ["pau-racing", slug(contentName()), id, part, `${f.w * EXPORT_SCALE}x${f.h * EXPORT_SCALE}`, d].filter(Boolean).join("_") + ".png";
 }
 
 function downloadBlob(blob, name) {
@@ -799,7 +906,7 @@ async function downloadAll() {
         files[name] = new Uint8Array(await (await exportBlob(s, f.id)).arrayBuffer());
       }
     const zip = zipSync(files, { level: 0 });
-    downloadBlob(new Blob([zip], { type: "application/zip" }), `pau-racing_${slug(state.fields[state.template].title || state.fields[state.template].memberName)}_${new Date().toISOString().slice(0, 10)}.zip`);
+    downloadBlob(new Blob([zip], { type: "application/zip" }), `pau-racing_${slug(contentName())}_${new Date().toISOString().slice(0, 10)}.zip`);
   } catch (err) {
     console.error(err);
     alert("İndirme hazırlanamadı, cihazın belleği yetmemiş olabilir. Slaytları tek tek indirmeyi deneyin.");
@@ -811,15 +918,16 @@ async function downloadAll() {
 
 // ---------- Telefon ----------
 
+function showView(view) {
+  if (document.body.dataset.view === view) return;
+  document.body.dataset.view = view;
+  document.querySelectorAll(".mtabs button").forEach((x) => x.classList.toggle("active", x.dataset.view === view));
+  window.scrollTo(0, 0);
+  schedule();
+}
+
 function setupMobile() {
-  const tabs = [...document.querySelectorAll(".mtabs button")];
-  for (const t of tabs)
-    t.addEventListener("click", () => {
-      document.body.dataset.view = t.dataset.view;
-      tabs.forEach((x) => x.classList.toggle("active", x === t));
-      window.scrollTo(0, 0);
-      schedule();
-    });
+  for (const t of document.querySelectorAll(".mtabs button")) t.addEventListener("click", () => showView(t.dataset.view));
   if (!TOUCH) return;
   $("#drop strong").textContent = "Fotoğraf eklemek için dokunun";
   $("#drop span").textContent = "galeriden birden fazla seçebilirsiniz";
@@ -855,7 +963,7 @@ async function init() {
   await Promise.all(SPONSORS.map(async (s) => { assets.sponsors[s.id] = await loadSvg(s.svg).catch(() => null); }));
   buildFields();
   schedule();
-  document.fonts.addEventListener("loadingdone", () => { pageCache.key = ""; schedule(); });
+  document.fonts.addEventListener("loadingdone", () => { syncPageCards(); schedule(); });
   window.addEventListener("resize", schedule);
   setupMobile();
 }
