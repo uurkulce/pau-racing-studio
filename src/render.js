@@ -273,9 +273,10 @@ function photoPlaceholder(ctx, rect, u, clip) {
 // bitiş bayrağı yalnızca kapanış slaytında. Tek görsellik paylaşımda bayrak olmaz.
 let startFlag = false; // renderFormat ayarlar
 
-/** Kaydırmalı gönderide ilerleme çubuğu; son slaytta çizilmez (dolu çubuk kapanış şeridi gibi durur) */
+/** Kaydırmalı gönderide ilerleme çubuğu; son slayt (kapanış kapalıysa) kapanışın bitiş şeridini alır */
 function progressBar(ctx, W, H, u, slide) {
-  if (slide.index >= slide.total - 1) return;
+  if (slide.total < 2) return;
+  if (slide.index >= slide.total - 1) return bottomStrip(ctx, W, H, u, "right");
   const h = 10 * u, done = W * ((slide.index + 1) / slide.total);
   ctx.fillStyle = C.cyan;
   ctx.fillRect(0, H - h, done, h);
@@ -743,8 +744,10 @@ function drawMember(ctx, W, H, d, assets, crop, info, safe, slide) {
     y += roleChip(ctx, d.role, x, y, maxW, u) + 28 * u;
     const line = fitText(ctx, d.subtitle, { size: 32 * u, min: 22 * u, weight: 400, family: BODY, maxW, maxLines: 2, lh: 1.4 });
     drawFit(ctx, line, x, y, C.g300);
-    if (foot) smallText(ctx, foot, x, H - 70 * u, u, C.silver, "left", 26);
-    if (d.handle) smallText(ctx, d.handle, W - 56 * u, H - 70 * u, u, C.white, "right", 26);
+    // Son slaytta sağ alta bitiş bayrağı gelir: alt yazılar biraz yukarıda durur
+    const footY = H - (slide.total > 1 && slide.index >= slide.total - 1 ? 92 : 70) * u;
+    if (foot) smallText(ctx, foot, x, footY, u, C.silver, "left", 26);
+    if (d.handle) smallText(ctx, d.handle, W - 56 * u, footY, u, C.white, "right", 26);
   } else {
     const bar = 150 * u, gutter = 50 * u;
     const x = bar + gutter, maxW = W - x - 60 * u;
