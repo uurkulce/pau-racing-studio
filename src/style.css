@@ -180,6 +180,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .zoom-l { min-width: 100%; }
+.card.no-photo .zoom-l, .card.no-photo .btn.ghost { display: none; }
+.drop[hidden], .photo-list[hidden] { display: none; }
 .controls .zoom-l { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 12px; color: var(--silver); }
 .zoom { flex: 1; min-width: 60px; accent-color: var(--cyan); }
 .zoom:disabled { opacity: 0.35; }

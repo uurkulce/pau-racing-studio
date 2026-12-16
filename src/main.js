@@ -5,7 +5,7 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "./style.css";
 import { zipSync } from "fflate";
-import { renderFormat, clampCrop, drawBadgeGuides, BADGE_TYPES, MM } from "./render.js";
+import { renderFormat, paginateText, clampCrop, drawBadgeGuides, BADGE_TYPES, MM } from "./render.js";
 import { makePdf, withDpi } from "./print.js";
 import logoUrl from "./assets/logo/pau-logo-koyu-zemin.png";
 import logoLightUrl from "./assets/logo/pau-logo-acik-zemin.png";
@@ -25,6 +25,11 @@ const SPONSORS = [
   { id: "altium", name: "Altium", svg: altiumSvg },
   { id: "rapidharness", name: "RapidHarness", svg: rapidharnessSvg },
   { id: "sparkefi", name: "SparkEFI", svg: sparkefiSvg },
+];
+
+const TEXT_PRESETS = [
+  { name: "Biz kimiz?", title: "Biz kimiz?", body: "PAU Racing FSAE, Pamukkale Üniversitesi öğrencileri tarafından 2025 yılı Şubat ayında kurulan ve Formula Student Türkiye 2027’de Kocaeli Körfez Pistinde gerçekleşecek organizasyonda Combustion Vehicle - CV (İçten Yanmalı) kategorisinde yarışmayı hedefleyen bir mühendislik takımıyız.\n\nFarklı mühendislik disiplinlerinden oluşan 25 kişilik bir ekibiz; teorik bilgileri gerçek dünya uygulamalarıyla birleştirerek mühendisliğimizi bir ileri seviyeye taşımaya çalışıyoruz." },
+  { name: "Formula Student nedir?", title: "Formula Student nedir?", body: "1981 yılında başlayan ve bugün üniversite öğrencilerine yönelik dünyanın en büyük ve prestijli mühendislik yarışması olan Formula Student; teorik bilgiyi yenilikçi tasarımlara, gerçek dünya mühendisliğine ve yönetim becerilerine dönüştüren küresel bir etkinliktir. Bu yarışmada toplamda 3 adet farklı kategori bulunur.\n\nBunlar: İçten Yanmalı (CV), Elektrikli (EV) ve Otonom (DV) olarak gruplandırılır.\nBu yarışmaya katılmaya hak kazanan takımlar statik (Tasarım, maliyet ve iş planı) ve dinamik (Pist performansı) etaplarından oluşan 1000 puanlık bir denetime tabi tutulur." },
 ];
 
 const TEMPLATES = {
@@ -60,6 +65,15 @@ const TEMPLATES = {
       { key: "time", label: "Saat (boşsa gizlenir)", def: "" },
       { key: "location", label: "Yer (boşsa gizlenir)", def: "Mühendislik Fakültesi, Denizli" },
       { key: "cta", label: "Alt çağrı metni", def: "Başvurular açık" },
+    ],
+  },
+  text: {
+    name: "Düz yazı",
+    hint: "Biz kimiz, bilgi paylaşımı (uzun metin slaytlara bölünür)",
+    fields: [
+      { key: "textPreset", label: "Hazır metin", type: "textPreset" },
+      { key: "title", label: "Başlık", type: "area", def: "Biz kimiz?" },
+      { key: "body", label: "Metin (boş satır yeni paragraf, --- yeni slayt)", type: "area", rows: 10, def: TEXT_PRESETS[0].body },
     ],
   },
   member: {
@@ -235,6 +249,16 @@ const allSponsors = () => [...SPONSORS, ...customSponsors];
 
 /** Kapak (1. fotoğraf) + ara slaytlar (diğer fotoğraflar) + kapanış */
 const isBadge = () => state.template === "badge";
+const isText = () => state.template === "text";
+
+let pageCache = { key: "", pages: [""] };
+function textPages() {
+  const { title, body } = state.fields.text;
+  const key = JSON.stringify([title, body, state.linkedinSize]);
+  if (key !== pageCache.key)
+    pageCache = { key, pages: paginateText(title, body, FORMATS.filter((f) => !f.print).map(fmtSize)) };
+  return pageCache.pages;
+}
 const activeFormats = () => FORMATS.filter((f) => !!f.print === isBadge());
 
 /** 1. kişi alanlardan, sonrakiler toplu listeden ("Ad; Görev; Tür") */
@@ -257,9 +281,11 @@ function slides() {
     const people = badgePeople();
     return people.map((person, i) => ({ kind: "badge", person, photo: i < n ? i : -1, label: person.name || `Kart ${i + 1}`, index: i, total: people.length }));
   }
-  const list = [{ kind: "cover", photo: n ? 0 : -1, label: "Kapak" }];
-  for (let i = 1; i < n; i++) list.push({ kind: "inner", photo: i, label: String(i + 1) });
-  if (n >= 2 && state.closing.enabled) list.push({ kind: "closing", photo: -1, label: "Kapanış" });
+  const list = isText()
+    ? textPages().map((pageText, i) => ({ kind: "text", pageText, photo: -1, label: String(i + 1) }))
+    : [{ kind: "cover", photo: n ? 0 : -1, label: "Kapak" }];
+  if (!isText()) for (let i = 1; i < n; i++) list.push({ kind: "inner", photo: i, label: String(i + 1) });
+  if ((isText() ? list.length : n) >= 2 && state.closing.enabled) list.push({ kind: "closing", photo: -1, label: "Kapanış" });
   list.forEach((s, i) => { s.index = i; s.total = list.length; });
   return list;
 }
@@ -277,6 +303,7 @@ function slideData(slide) {
     d.sponsorId = state.sponsorId;
     d.sponsorName = allSponsors().find((s) => s.id === state.sponsorId)?.name;
   }
+  if (slide.kind === "text") d.pageText = slide.pageText;
   if (slide.kind === "inner") {
     const p = state.photos[slide.photo];
     d.caption = p.caption;
@@ -290,7 +317,7 @@ function slideAssets(slide) {
   return {
     ...assets,
     photo: slide.photo >= 0 ? state.photos[slide.photo].img : null,
-    cover: state.photos[0]?.img || null,
+    cover: isText() ? null : state.photos[0]?.img || null,
     sponsorList: allSponsors().map((s) => assets.sponsors[s.id]).filter(Boolean),
   };
 }
@@ -328,7 +355,26 @@ function buildFields() {
   const wrap = $("#fields");
   wrap.innerHTML = "";
   const vals = state.fields[state.template];
+  // Yazı şablonunda fotoğraf bölümü yoktur
+  for (const el of [$("#photo-title"), $("#drop"), $("#photo-count"), $("#photo-list")]) el.hidden = isText();
+  $("#text-title").textContent = isText() ? "2 · Metin" : "3 · Metinler";
   for (const f of TEMPLATES[state.template].fields) {
+    if (f.type === "textPreset") {
+      const sel = h("select", { onchange: (e) => {
+        const p = TEXT_PRESETS[+e.target.value]; if (!e.target.value || !p) return;
+        Object.assign(vals, { title: p.title, body: p.body });
+        state.slide = 0; buildFields(); buildSlideTabs(); schedule();
+      } }, h("option", { value: "" }, "Seçin…"), TEXT_PRESETS.map((p, i) => h("option", { value: i }, p.name)));
+      wrap.append(h("label", { class: "field" }, h("span", {}, f.label), sel));
+      continue;
+    }
+    if (isText()) {
+      const input = h("textarea", { rows: f.rows || 2 });
+      input.value = vals[f.key] ?? "";
+      input.addEventListener("input", () => { vals[f.key] = input.value; buildClosing(); buildSlideTabs(); schedule(); });
+      wrap.append(h("label", { class: "field" }, h("span", {}, f.label), input));
+      continue;
+    }
     if (f.type === "sponsor") { wrap.append(buildSponsorPicker()); continue; }
     if (f.type === "badgeType") {
       const sel = h("select", { onchange: (e) => { vals[f.key] = e.target.value; buildSlideTabs(); schedule(); } },
@@ -364,9 +410,10 @@ function buildFields() {
 function buildClosing() {
   const wrap = $("#closing");
   wrap.innerHTML = "";
-  const show = state.photos.length >= 2 && !isBadge();
+  const show = isText() ? textPages().length >= 2 : state.photos.length >= 2 && !isBadge();
   wrap.hidden = !show;
   $("#closing-title").hidden = !show;
+  $("#closing-title").textContent = `${isText() ? 3 : 4} · Kapanış slaytı`;
   if (!show) return;
   const c = state.closing;
   wrap.append(checkField("Kapanış slaytı ekle", c.enabled, (v) => { c.enabled = v; buildClosing(); buildSlideTabs(); schedule(); }));
@@ -515,6 +562,7 @@ function buildPreviews() {
     const extra = f0.id === "linkedin"
       ? h("select", { class: "li-size", onchange: (e) => {
           state.linkedinSize = e.target.value;
+          buildClosing(); buildSlideTabs();
           state.photos.forEach((p) => (p.crops.linkedin = { zoom: 1, x: 0.5, y: 0.5 }));
           schedule();
         } }, Object.entries(LINKEDIN_SIZES).map(([k, s]) => h("option", { value: k, selected: k === state.linkedinSize }, s.label)))
@@ -627,7 +675,10 @@ function renderAll() {
   for (const f0 of FORMATS) cards[f0.id].card.hidden = !!f0.print !== isBadge();
   const tip = $(".tip");
   tip.dataset.social ??= tip.textContent;
-  tip.textContent = isBadge()
+  for (const f0 of FORMATS) cards[f0.id].card.classList.toggle("no-photo", isText());
+  tip.textContent = isText()
+    ? "Metni yazın; sığmazsa otomatik olarak birden fazla slayta bölünür. Boş satır yeni paragraf açar, tek başına --- satırı yeni slayta geçirir."
+    : isBadge()
     ? "Kesik çizgi askı deliğinin yerini gösterir, çıktıya basılmaz. PNG 300 dpi iner; PDF gerçek 8×11 cm ölçüsündedir. Matbaaya PDF gönderin ve “%100 / gerçek boyut” ile bastırın."
     : tip.dataset.social;
   for (const f0 of activeFormats()) {
@@ -676,7 +727,7 @@ function slug(s) {
   return (s || "icerik").toLocaleLowerCase("tr-TR").replace(/[çğıöşüİ]/g, (m) => map[m] || m).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "icerik";
 }
 
-const KIND = { cover: "kapak", inner: "foto", closing: "kapanis" };
+const KIND = { cover: "kapak", inner: "foto", text: "yazi", closing: "kapanis" };
 
 function fileName(slide, id, short = false) {
   const f = fmtSize(FORMATS.find((x) => x.id === id));
@@ -804,7 +855,7 @@ async function init() {
   await Promise.all(SPONSORS.map(async (s) => { assets.sponsors[s.id] = await loadSvg(s.svg).catch(() => null); }));
   buildFields();
   schedule();
-  document.fonts.addEventListener("loadingdone", schedule);
+  document.fonts.addEventListener("loadingdone", () => { pageCache.key = ""; schedule(); });
   window.addEventListener("resize", schedule);
   setupMobile();
 }

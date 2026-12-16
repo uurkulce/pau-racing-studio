@@ -1033,6 +1033,170 @@ function drawClosing(ctx, W, H, d, assets, crop, info, safe) {
   bottomStrip(ctx, W, H, u, "right");
 }
 
+// ---------- Düz yazı ----------
+
+const TEXT_MAX = 46, TEXT_MIN = 30, TEXT_LH = 1.45, TEXT_MAX_PAGES = 10;
+
+/** Yazı şablonunun yerleşimi: başlık, gövde alanı ve logonun yeri */
+function textLayout(ctx, W, H, title, safe) {
+  const landscape = W / H > 1.4;
+  const u = Math.min(W, H) / 1080;
+  const pad = (landscape ? 80 : 72) * u;
+  const top = safe.top + pad;
+  const bottom = H - safe.bottom - pad * 0.7;
+  if (landscape) {
+    const colW = W * 0.36 - pad;
+    const fit = fitText(ctx, title, { size: 112 * u, min: 56 * u, maxW: colW, maxLines: 4, lh: 0.96, upper: true });
+    const x = W * 0.42;
+    return { u, pad, landscape, title: fit, titleY: top + 66 * u, body: { x, y: top + 56 * u, w: W - x - pad, h: bottom - top - 56 * u }, logo: { x: pad, y: bottom - 150 * u, w: 280 * u, h: 100 * u } };
+  }
+  const fit = fitText(ctx, title, { size: 108 * u, min: 58 * u, maxW: W - pad * 2, maxLines: 3, lh: 0.96, upper: true });
+  const titleY = top + 56 * u;
+  const bodyY = titleY + fit.height + (fit.height ? 100 : 0) * u;
+  const logoY = bottom - 140 * u;
+  return { u, pad, landscape, title: fit, titleY, body: { x: pad, y: bodyY, w: W - pad * 2, h: logoY - 36 * u - bodyY }, logo: { x: (W - 270 * u) / 2, y: logoY, w: 270 * u, h: 90 * u } };
+}
+
+/** Gövde metnini verilen punto ile satırlara böler; y: satırın alan içindeki konumu */
+function bodyLines(ctx, text, size, maxW) {
+  ctx.font = font(400, size, BODY);
+  const lines = [];
+  let y = 0, gap = false;
+  for (const para of String(text).split("\n")) {
+    if (!para.trim()) { gap = lines.length > 0; continue; }
+    if (gap) { y += size * 0.75; gap = false; }
+    for (const l of wrapLines(ctx, para.trim(), maxW)) { lines.push({ l, y }); y += size * TEXT_LH; }
+  }
+  return { lines, height: y };
+}
+
+/** En büyük sığan punto; hiçbiri sığmazsa null */
+function fitBody(ctx, text, box, u, min) {
+  for (let size = TEXT_MAX * u; size >= min * u - 0.01; size -= u) {
+    const r = bodyLines(ctx, text, size, box.w);
+    if (r.height <= box.h) return { ...r, size };
+  }
+  return null;
+}
+
+/** Metni cümle sınırlarından (gerekirse kelimeden) yaklaşık eşit n parçaya böler */
+function splitText(text, n) {
+  const units = [];
+  text.split("\n").forEach((para, pi) => {
+    const sentences = para.match(/[^.!?…]+[.!?…]*["”')]*\s*|[.!?…]+\s*/g) || [""];
+    sentences.forEach((s, si) => {
+      const parts = s.length > 260 ? s.match(/.{1,120}(\s|$)|\S+\s*/g) : [s];
+      parts.forEach((p, k) => units.push({ t: p.trim(), sep: si === 0 && k === 0 && pi > 0 ? "\n" : " " }));
+    });
+  });
+  const target = units.reduce((a, x) => a + x.t.length, 0) / n;
+  const pages = [];
+  let cur = "", done = 0;
+  for (const { t, sep } of units) {
+    const goal = target * (pages.length + 1);
+    if (cur.trim() && pages.length < n - 1 && done + t.length / 2 > goal) { pages.push(cur.trim()); cur = ""; }
+    cur += (cur ? sep : "") + t;
+    done += t.length;
+  }
+  pages.push(cur.trim());
+  return pages.filter(Boolean);
+}
+
+/**
+ * Metni slaytlara böler. Aynı bölünme bütün formatlarda okunur puntoda sığmalı.
+ * "---" satırı yazılırsa oradan elle bölünür.
+ * @param sizes [{ w, h, safe }]
+ */
+export function paginateText(title, body, sizes) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const boxes = sizes.map((s) => textLayout(ctx, s.w, s.h, title, s.safe || { top: 0, bottom: 0 }));
+  const fits = (t) => boxes.every((b) => fitBody(ctx, t, b.body, b.u, TEXT_MIN));
+  const pages = [];
+  for (const chunk of String(body || "").split(/^\s*---\s*$/m).map((s) => s.trim()).filter(Boolean)) {
+    let n = 1, parts = [chunk];
+    while (!parts.every(fits) && n < TEXT_MAX_PAGES) parts = splitText(chunk, ++n);
+    pages.push(...parts);
+  }
+  return pages.length ? pages : [""];
+}
+
+function textBackground(ctx, W, H, u) {
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, "#152a4e");
+  g.addColorStop(0.55, C.navy);
+  g.addColorStop(1, C.black);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  drawGrid(ctx, 0, 0, W, H, 120 * u, u);
+  // Sağ üstte ve sol altta camgöbeği ışık
+  for (const [x, y, a] of [[W, 0, 0.22], [0, H, 0.12]]) {
+    const r = ctx.createRadialGradient(x, y, 0, x, y, Math.max(W, H) * 0.55);
+    r.addColorStop(0, `rgba(6,193,233,${a})`);
+    r.addColorStop(1, "rgba(6,193,233,0)");
+    ctx.fillStyle = r;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawText(ctx, W, H, d, assets, safe, slide) {
+  const L = textLayout(ctx, W, H, d.title, safe);
+  const { u, pad } = L;
+  textBackground(ctx, W, H, u);
+  const top = safe.top + pad * 0.7;
+  // Köşede hız çizgileri
+  drawSpeedTrail(ctx, W - 330 * u, safe.top + 18 * u, 300 * u, 26 * u, C.cyan, 8, 0.7);
+
+  if (slide.total > 1) {
+    ctx.save();
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.font = font(800, 32 * u);
+    ctx.fillStyle = C.cyan;
+    const n = String(slide.index + 1).padStart(2, "0");
+    ctx.fillText(n, pad, top);
+    const nw = ctx.measureText(n).width;
+    ctx.font = font(600, 32 * u);
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.fillText(` / ${String(slide.total).padStart(2, "0")}`, pad + nw, top);
+    ctx.restore();
+  }
+
+  drawFit(ctx, L.title, pad, L.titleY, C.white);
+  if (L.title.height) {
+    const y = L.titleY + L.title.height + 30 * u;
+    ctx.fillStyle = C.cyan;
+    ctx.beginPath();
+    ctx.moveTo(pad + 8 * u, y);
+    ctx.lineTo(pad + 160 * u, y);
+    ctx.lineTo(pad + 152 * u, y + 12 * u);
+    ctx.lineTo(pad, y + 12 * u);
+    ctx.fill();
+  }
+
+  const text = d.pageText || "";
+  let fit = fitBody(ctx, text, L.body, u, TEXT_MIN) || fitBody(ctx, text, L.body, u, 14);
+  if (!fit) fit = { ...bodyLines(ctx, text, 14 * u, L.body.w), size: 14 * u };
+  ctx.save();
+  ctx.font = font(400, fit.size, BODY);
+  ctx.fillStyle = "#eef2f8";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  for (const { l, y } of fit.lines) ctx.fillText(l, L.body.x, L.body.y + y);
+  ctx.restore();
+
+  const { x, y, w, h } = L.logo;
+  drawContained(ctx, assets.logo, x, y, w, h, L.landscape ? "left" : "center");
+  if (d.handle) smallText(ctx, d.handle, L.landscape ? x : W / 2, y + h + 14 * u, u, C.silver, L.landscape ? "left" : "center", 24);
+
+  if (slide.total > 1) {
+    const sh = 10 * u, done = W * ((slide.index + 1) / slide.total);
+    ctx.fillStyle = C.cyan;
+    ctx.fillRect(0, H - sh, done, sh);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(done, H - sh, W - done, sh);
+  }
+}
+
 const DRAW = { event: drawEvent, sponsor: drawSponsor, special: drawSpecial, announce: drawAnnounce };
 
 /**
@@ -1047,7 +1211,8 @@ export function renderFormat(ctx, fmt, templateId, data, assets, crop, scale, sl
   ctx.clearRect(-bleed, -bleed, W + 2 * bleed, H + 2 * bleed);
   ctx.imageSmoothingQuality = "high";
   const safe = fmt.safe || { top: 0, bottom: 0 };
-  if (templateId === "badge") drawBadge(ctx, W, H, data, assets, crop, info, bleed);
+  if (templateId === "text" && slide.kind !== "closing") drawText(ctx, W, H, data, assets, safe, slide);
+  else if (templateId === "badge") drawBadge(ctx, W, H, data, assets, crop, info, bleed);
   else if (templateId === "member" && slide.kind !== "closing") drawMember(ctx, W, H, data, assets, crop, info, safe, slide);
   else if (slide.kind === "inner") drawInner(ctx, W, H, data, assets, crop, info, safe, slide);
   else if (slide.kind === "closing") drawClosing(ctx, W, H, data, assets, crop, info, safe);
