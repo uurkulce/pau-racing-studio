@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%2310213d%22/%3E%0A%20%20%3Cg%20transform%3D%22translate%28-2%200%29%22%3E%3Cpolygon%20points%3D%2245.28%2C26%2057.28%2C26%2059.92%2C14%2047.92%2C14%22%20fill%3D%22%2306c1e9%22/%3E%3Cpolygon%20points%3D%2240%2C50%2052%2C50%2054.64%2C38%2042.64%2C38%22%20fill%3D%22%23ffffff%22/%3E%3Cpolygon%20points%3D%2228.64%2C38%2040.64%2C38%2043.28%2C26%2031.28%2C26%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.8%22/%3E%3Cpolygon%20points%3D%2219.28%2C26%2029.28%2C26%2031.92%2C14%2021.92%2C14%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.5%22/%3E%3Cpolygon%20points%3D%2214%2C50%2024%2C50%2026.64%2C38%2016.64%2C38%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.5%22/%3E%3C/g%3E%0A%3C/svg%3E" />
+    <style>body:not(.ready) .topbar, body:not(.ready) .layout { display: none; }</style>
+    <title>PAU Racing · Sosyal Medya Stüdyosu</title>
+  </head>
+  <body>
+    <div id="open-warning" style="font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:60px auto;padding:24px;border:2px solid #06c1e9;border-radius:8px">
+      <h1 style="font-size:22px;margin-bottom:10px">Bu dosya doğrudan açılmaz</h1>
+      <p>Bu, uygulamanın kaynak dosyası. Stüdyoyu açmak için klasördeki <b>PAU-Racing-Studyo.html</b> dosyasına çift tıklayın.</p>
+      <p style="margin-top:8px">Geliştirme için: klasörde <code>npm run dev</code> çalıştırın.</p>
+    </div>
+    <header class="topbar">
+      <div class="brand">
+        <img id="brand-logo" alt="PAU Racing" />
+        <span>Sosyal Medya Stüdyosu</span>
+      </div>
+      <button id="download-all" class="btn primary">Hepsini indir (ZIP)</button>
+    </header>
+
+    <main class="layout">
+      <aside class="panel">
+        <h2>1 · Şablon</h2>
+        <div id="templates" class="templates"></div>
+
+        <h2>2 · Fotoğraf</h2>
+        <div id="drop" class="drop">
+          <input id="photo-input" type="file" accept="image/*" multiple hidden />
+          <strong>Fotoğrafları buraya sürükleyin</strong>
+          <span>ya da tıklayıp seçin · birden fazla seçilebilir (JPG, PNG, WEBP)</span>
+        </div>
+        <p id="photo-count" class="hint"></p>
+        <div id="photo-list" class="photo-list"></div>
+
+        <h2>3 · Metinler</h2>
+        <div id="fields" class="fields"></div>
+
+        <h2 id="closing-title" hidden>4 · Kapanış slaytı</h2>
+        <div id="closing" class="fields" hidden></div>
+      </aside>
+
+      <section class="stage">
+        <p class="tip">Fotoğrafı her önizlemenin içinde sürükleyerek konumlandırın, fare tekerleği ya da kaydırıcıyla yakınlaştırıp uzaklaştırın; “Sığdır” fotoğrafın tamamını gösterir. Birden fazla fotoğraf yüklerseniz Instagram/LinkedIn kaydırmalı gönderisi oluşur: ilk fotoğraf kapak, diğerleri ara slayt, en sonda kapanış. Çıktılar 2x çözünürlükte PNG olarak iner.</p>
+        <div id="slides" class="slides" hidden></div>
+        <div id="previews" class="previews"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

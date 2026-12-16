@@ -1,0 +1,23 @@
+{
+  "name": "pau-racing-social-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "start": "vite --open",
+    "build": "vite build && node -e \"require('fs').copyFileSync('dist/index.html','PAU-Racing-Studyo.html')\"",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/montserrat": "^5.3.1",
+    "fflate": "^0.8.4",
+    "qrcode-generator": "^2.0.4"
+  }
+}
