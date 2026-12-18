@@ -801,8 +801,8 @@ export const MM = 300 / 25.4; // 1 mm kaç px
 export const BADGE_TYPES = {
   "Danışman": { bg: C.navy, fg: C.white },
   "Kaptan": { bg: "#e11d2e", fg: C.white },
-  "Birim sorumlusu": { bg: "#0284a8", fg: C.white },
-  "Üye": { bg: C.cyan, fg: C.navy },
+  "Birim sorumlusu": { bg: "#16a34a", fg: C.white },
+  "Üye": { bg: "#facc15", fg: C.navy },
 };
 export const BADGE_UNITS = ["Elektrik & Yazılım", "Mekanik", "Organizasyon"];
 /** Kartta görünen birim satırı: "Mekanik Birimi" */
@@ -853,8 +853,9 @@ function drawBadge(ctx, W, H, d, assets, crop, info, bleed) {
   ctx.fillStyle = type.bg;
   ctx.fillRect(full.x, bandY, full.w, H + bleed - bandY);
   const qrSize = qrText ? 18 * MM : 0;
-  const band = fitText(ctx, d.type, { size: 96, min: 44, maxW: W - pad * 2 - (qrSize ? qrSize + 3 * MM : 0), maxLines: 1, upper: true });
+  // Harf aralığı ölçüme de katılır; yoksa uzun yazı (Birim sorumlusu) QR'ın altına taşar
   ctx.letterSpacing = "8px";
+  const band = fitText(ctx, d.type, { size: 96, min: 30, maxW: W - pad * 2 - (qrSize ? qrSize + 5 * MM : 0), maxLines: 1, upper: true });
   drawFit(ctx, band, qrSize ? pad : W / 2, bandY + (bandH - band.size) / 2, type.fg, qrSize ? "left" : "center");
   ctx.letterSpacing = "0px";
   if (qrText) drawQr(ctx, qrText, W - pad - qrSize, bandY + (bandH - qrSize) / 2, qrSize);
